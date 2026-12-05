@@ -43,6 +43,10 @@
     cursor: pointer;
   }
   button:active { background: rgba(255,255,255,0.24); }
+  body.paper { color: #1d2033; }
+  body.paper .top { text-shadow: 0 1px 10px rgba(255,250,240,0.6); }
+  body.paper button { color: #1d2033; background: rgba(255,255,255,0.45); border-color: rgba(29,32,51,0.3); }
+  body.paper button:active { background: rgba(255,255,255,0.7); }
   .name {
     margin-top: 10px; font-size: 14px; font-style: italic; opacity: 0.7;
   }
@@ -204,13 +208,15 @@
 
   // ---------- Canvas ----------
   const cv = document.getElementById("c");
-  const ctx = cv.getContext("2d");
+  const mainCtx = cv.getContext("2d");
+  let ctx = mainCtx;               // the context the draw functions paint on
   let W = 0, H = 0, DPR = 1;
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 3);
+    DPR = Math.min(window.devicePixelRatio || 1, 2.5);
     W = window.innerWidth; H = window.innerHeight;
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    mainCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cache = null;
   }
 
   const hsl = (h, s, l, a = 1) => `hsla(${((h % 360) + 360) % 360},${s}%,${l}%,${a})`;
@@ -218,6 +224,7 @@
   const ease = (t) => 1 - Math.pow(1 - clamp(t), 3);
   const easeBack = (t) => { t = clamp(t); const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
   const phase = (t, a, b) => clamp((t - a) / (b - a));
+  const TAU = Math.PI * 2;
 
   function bez(p0, p1, p2, p3, t) {
     const u = 1 - t;
@@ -227,8 +234,9 @@
     };
   }
 
-  // ---------- Drawing ----------
-  let G = null, startTime = 0, grain = null, stars = [];
+  // ---------- Shared geometry ----------
+  let G = null, S = null, startTime = 0, grain = null, stars = [], cache = null;
+  const J = (i) => G.jit[i & 1023];   // stable per-element jitter in [-1, 1]
 
   function makeGrain() {
     const g = document.createElement("canvas");
@@ -238,44 +246,10 @@
     for (let i = 0; i < img.data.length; i += 4) {
       const v = Math.random() * 255;
       img.data[i] = img.data[i+1] = img.data[i+2] = v;
-      img.data[i+3] = 14;
+      img.data[i+3] = 255;
     }
     gx.putImageData(img, 0, 0);
-    return ctx.createPattern(g, "repeat");
-  }
-
-  function drawBackground(t) {
-    const b = G.bg;
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    if (b.night) {
-      g.addColorStop(0, hsl(b.hue, 40, 9));
-      g.addColorStop(0.6, hsl(b.hue + 20, 35, 16));
-      g.addColorStop(1, hsl(b.hue + 40, 30, 22));
-    } else {
-      g.addColorStop(0, hsl(b.hue, 45, 82));
-      g.addColorStop(0.6, hsl(b.hue + 20, 40, 72));
-      g.addColorStop(1, hsl(b.hue + 40, 35, 60));
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-
-    // glow behind the head
-    const head = headPos();
-    const r = Math.min(W, H) * 0.9;
-    const glow = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, r);
-    const ph = G.petalLayers[0].hue;
-    glow.addColorStop(0, hsl(ph, 70, b.night ? 40 : 90, 0.35 * ease(phase(t, 0.3, 1))));
-    glow.addColorStop(1, hsl(ph, 70, 50, 0));
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H);
-
-    if (b.night) {
-      for (const s of stars) {
-        const tw = 0.5 + 0.5 * Math.sin(s.p + performance.now() / 900 * s.s);
-        ctx.fillStyle = `rgba(255,255,255,${s.a * tw})`;
-        ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
-      }
-    }
+    return mainCtx.createPattern(g, "repeat");
   }
 
   function headPos() {
@@ -293,67 +267,30 @@
     return [p0, p1, p2, p3];
   }
 
-  function drawStem(t) {
+  function stemPath(k, steps = 80) {
     const p = stemPoints();
-    const m = Math.min(W, H);
-    const k = ease(t);
-    if (k <= 0) return;
-    const steps = 80;
     const n = Math.max(2, Math.round(steps * k));
-    const w = G.stemWidth * m;
-    // tapered stem drawn as segments
-    for (let i = 1; i <= n; i++) {
-      const a = bez(...p, (i - 1) / steps);
-      const b = bez(...p, i / steps);
-      const lw = w * (1.15 - 0.55 * (i / steps));
-      ctx.strokeStyle = hsl(G.stemHue, 45, G.bg.night ? 30 : 32);
-      ctx.lineWidth = lw;
-      ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    const pts = [];
+    for (let i = 0; i <= n; i++) pts.push(bez(...p, i / steps));
+    // see-through styles stop the stem behind the head instead of under the petals
+    if (S && S.stemStop) {
+      const head = headPos(), r = G.size * Math.min(W, H) * S.stemStop;
+      while (pts.length > 2 && Math.hypot(pts[pts.length - 1].x - head.x, pts[pts.length - 1].y - head.y) < r) pts.pop();
     }
-    // highlight
-    ctx.strokeStyle = hsl(G.stemHue, 50, 55, 0.35);
-    ctx.lineWidth = w * 0.25;
-    ctx.beginPath();
-    for (let i = 0; i <= n; i++) {
-      const a = bez(...p, i / steps);
-      i === 0 ? ctx.moveTo(a.x - w * 0.2, a.y) : ctx.lineTo(a.x - w * 0.2, a.y);
-    }
-    ctx.stroke();
+    return pts;
   }
 
-  function drawLeaves(t) {
-    const p = stemPoints();
-    const m = Math.min(W, H);
-    G.leaves.forEach((l, i) => {
-      const lt = easeBack(phase(t, 0.2 + l.at * 0.25, 0.45 + l.at * 0.25));
-      if (lt <= 0) return;
-      const at = 1 - l.at; // measured from bottom
-      const a = bez(...p, at);
-      const b = bez(...p, Math.min(1, at + 0.01));
-      const tang = Math.atan2(b.y - a.y, b.x - a.x);
-      const ang = tang + l.side * l.angle;
-      const len = l.len * m * lt;
-      const wid = len * l.w;
-      ctx.save();
-      ctx.translate(a.x, a.y);
-      ctx.rotate(ang);
-      const grd = ctx.createLinearGradient(0, 0, len, 0);
-      grd.addColorStop(0, hsl(G.stemHue, 45, 26));
-      grd.addColorStop(1, hsl(G.stemHue + 10, 50, 46));
-      ctx.fillStyle = grd;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.bezierCurveTo(len * 0.3, -wid * l.side, len * 0.7, -wid * 0.9 * l.side, len, 0);
-      ctx.bezierCurveTo(len * 0.7, wid * 0.5 * l.side, len * 0.3, wid * 0.6 * l.side, 0, 0);
-      ctx.fill();
-      ctx.strokeStyle = hsl(G.stemHue, 40, 60, 0.45);
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(len * 0.5, -wid * 0.15 * l.side, len * 0.95, 0);
-      ctx.stroke();
-      ctx.restore();
-    });
+  function tracePolyline(pts, dx = 0, dy = 0) {
+    ctx.beginPath();
+    pts.forEach((q, i) => (i ? ctx.lineTo(q.x + dx, q.y + dy) : ctx.moveTo(q.x + dx, q.y + dy)));
+  }
+
+  function leafPath(len, wid, side) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(len * 0.3, -wid * side, len * 0.7, -wid * 0.9 * side, len, 0);
+    ctx.bezierCurveTo(len * 0.7, wid * 0.5 * side, len * 0.3, wid * 0.6 * side, 0, 0);
+    ctx.closePath();
   }
 
   function petalPath(L, Wd, tip, curl) {
@@ -384,97 +321,479 @@
     ctx.closePath();
   }
 
-  function drawHead(t, now) {
-    const head = headPos();
-    const m = Math.min(W, H);
-    const R = G.size * m;
-    const sway = Math.sin(now / 1800) * 0.025 * ease(phase(t, 0.9, 1));
+  function phyllotaxis(cr, fn) {
+    const n = Math.round(60 + cr * 2);
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const rr = cr * 0.9 * Math.sqrt(i / n);
+      fn(Math.cos(i * golden) * rr, Math.sin(i * golden) * rr, i / n, i);
+    }
+  }
 
+  function dot(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+
+  function drawStars(alpha = 1) {
+    const now = performance.now();
+    for (const s of stars) {
+      const tw = 0.5 + 0.5 * Math.sin(s.p + now / 900 * s.s);
+      ctx.fillStyle = `rgba(255,255,255,${s.a * tw * alpha})`;
+      dot(s.x * W, s.y * H, s.r);
+    }
+  }
+
+  function headGlow(t, light, alpha) {
+    const head = headPos();
+    const glow = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, Math.min(W, H) * 0.9);
+    const ph = G.petalLayers[0].hue;
+    glow.addColorStop(0, hsl(ph, 70, light, alpha * ease(phase(t, 0.3, 1))));
+    glow.addColorStop(1, hsl(ph, 70, 50, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ---------- Styles ----------
+  // Each style paints the same seeded genome in its own medium.
+  const STYLES = {
+    // Painted, glossy gradients — the original look.
+    klasik: {
+      label: "Yağlı boya",
+      grain: 0.055,
+      dark: () => G.bg.night,
+      bg(t) {
+        const b = G.bg;
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        if (b.night) {
+          g.addColorStop(0, hsl(b.hue, 40, 9));
+          g.addColorStop(0.6, hsl(b.hue + 20, 35, 16));
+          g.addColorStop(1, hsl(b.hue + 40, 30, 22));
+        } else {
+          g.addColorStop(0, hsl(b.hue, 45, 82));
+          g.addColorStop(0.6, hsl(b.hue + 20, 40, 72));
+          g.addColorStop(1, hsl(b.hue + 40, 35, 60));
+        }
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        headGlow(t, b.night ? 40 : 90, 0.35);
+        if (b.night) drawStars();
+      },
+      stem(k) {
+        const m = Math.min(W, H), w = G.stemWidth * m, pts = stemPath(k);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = hsl(G.stemHue, 45, 31);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineWidth = w * (1.15 - 0.55 * (i / 80));
+          ctx.beginPath(); ctx.moveTo(pts[i-1].x, pts[i-1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+        }
+        ctx.strokeStyle = hsl(G.stemHue, 50, 55, 0.35);
+        ctx.lineWidth = w * 0.25;
+        tracePolyline(pts, -w * 0.2, 0); ctx.stroke();
+      },
+      leaf(len, wid, side) {
+        const grd = ctx.createLinearGradient(0, 0, len, 0);
+        grd.addColorStop(0, hsl(G.stemHue, 45, 26));
+        grd.addColorStop(1, hsl(G.stemHue + 10, 50, 46));
+        ctx.fillStyle = grd;
+        leafPath(len, wid, side); ctx.fill();
+        ctx.strokeStyle = hsl(G.stemHue, 40, 60, 0.45);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(len * 0.5, -wid * 0.15 * side, len * 0.95, 0);
+        ctx.stroke();
+      },
+      petal(len, L) {
+        const grd = ctx.createLinearGradient(0, 0, 0, len);
+        grd.addColorStop(0, hsl(L.hue - 10, L.sat, L.light * 0.55));
+        grd.addColorStop(0.45, hsl(L.hue, L.sat, L.light));
+        grd.addColorStop(1, hsl(L.hue + 8, L.sat * 0.8, L.tipLight));
+        petalPath(len, L.width, L.tip, G.shape.curl);
+        ctx.fillStyle = grd;
+        ctx.shadowColor = "rgba(0,0,0,0.25)";
+        ctx.shadowBlur = 10;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = hsl(L.hue, L.sat, L.light * 0.6, 0.5);
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.strokeStyle = hsl(L.hue, L.sat, L.light * 0.5, 0.25);
+        ctx.lineWidth = 0.7;
+        for (let v = -1; v <= 1; v++) {
+          ctx.beginPath();
+          ctx.moveTo(0, len * 0.05);
+          ctx.quadraticCurveTo(v * len * L.width * 0.5, len * 0.5, v * len * L.width * 0.35 + G.shape.curl * len * 0.7, len * 0.82);
+          ctx.stroke();
+        }
+      },
+      stamen(x, y, R) {
+        ctx.strokeStyle = hsl(G.center.hue, 50, 70, 0.8);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke();
+        ctx.fillStyle = hsl(G.center.hue, 80, 55);
+        dot(x, y, Math.max(1.5, R * 0.018));
+      },
+      center(cr) {
+        const c = G.center;
+        const cg = ctx.createRadialGradient(-cr * 0.3, -cr * 0.3, 0, 0, 0, cr);
+        cg.addColorStop(0, hsl(c.hue, 85, 70));
+        cg.addColorStop(1, hsl(c.hue - 15, 70, 30));
+        ctx.fillStyle = cg;
+        dot(0, 0, cr);
+        if (c.ring) {
+          ctx.strokeStyle = hsl(c.hue + 20, 80, 75, 0.6);
+          ctx.lineWidth = Math.max(1, cr * 0.08);
+          ctx.beginPath(); ctx.arc(0, 0, cr * 1.12, 0, TAU); ctx.stroke();
+        }
+        if (c.dots) phyllotaxis(cr, (x, y, f) => {
+          ctx.fillStyle = hsl(c.hue - 25, 60, 20 + f * 25, 0.8);
+          dot(x, y, Math.max(0.6, cr * 0.035));
+        });
+      },
+      pollen: (a) => hsl(G.center.hue, 90, 80, a),
+    },
+
+    // Translucent washes that pool at the edges, on cold-press paper.
+    suluboya: {
+      label: "Suluboya",
+      grain: 0.11,
+      stemStop: 0.45,
+      dark: () => false,
+      bg(t) {
+        ctx.fillStyle = hsl(40, 35, 95);
+        ctx.fillRect(0, 0, W, H);
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, hsl(G.bg.hue, 50, 85, 0.35));
+        g.addColorStop(0.5, hsl(G.bg.hue, 50, 90, 0));
+        g.addColorStop(1, hsl(G.stemHue, 40, 80, 0.3));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        // a loose wash blooming behind the head
+        const head = headPos(), m = Math.min(W, H), k = ease(phase(t, 0.35, 1));
+        ctx.globalCompositeOperation = "multiply";
+        for (let i = 0; i < 5; i++) {
+          const r = m * (0.35 + 0.08 * J(900 + i)) * k;
+          const gg = ctx.createRadialGradient(head.x + J(910 + i) * m * 0.08, head.y + J(920 + i) * m * 0.08, 0, head.x, head.y, r + 1);
+          gg.addColorStop(0, hsl(G.petalLayers[0].hue + 30 * J(930 + i), 60, 80, 0.12));
+          gg.addColorStop(1, hsl(G.petalLayers[0].hue, 60, 85, 0));
+          ctx.fillStyle = gg;
+          ctx.fillRect(0, 0, W, H);
+        }
+        ctx.globalCompositeOperation = "source-over";
+      },
+      stem(k) {
+        const m = Math.min(W, H), w = G.stemWidth * m, pts = stemPath(k);
+        ctx.lineCap = "round";
+        ctx.globalCompositeOperation = "multiply";
+        ctx.strokeStyle = hsl(G.stemHue, 40, 55, 0.55);
+        ctx.lineWidth = w * 1.1; tracePolyline(pts, 1.5, 0); ctx.stroke();
+        ctx.strokeStyle = hsl(G.stemHue + 15, 45, 45, 0.4);
+        ctx.lineWidth = w * 0.6; tracePolyline(pts, -1, 0); ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      },
+      leaf(len, wid, side, i) {
+        ctx.globalCompositeOperation = "multiply";
+        for (let p = 0; p < 3; p++) {
+          ctx.save();
+          ctx.rotate(J(400 + i * 7 + p) * 0.06);
+          const s = 1 - p * 0.14;
+          ctx.scale(s, s);
+          ctx.fillStyle = hsl(G.stemHue + 15 * J(410 + i + p), 45, 62 - p * 6, 0.35);
+          leafPath(len, wid, side); ctx.fill();
+          ctx.restore();
+        }
+        ctx.strokeStyle = hsl(G.stemHue, 50, 35, 0.3);
+        ctx.lineWidth = 1.4;
+        leafPath(len, wid, side); ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      },
+      petal(len, L, k) {
+        ctx.globalCompositeOperation = "multiply";
+        // pigment collects near the base
+        const thin = Math.min(1, 7 / L.count);
+        const grd = ctx.createLinearGradient(0, 0, 0, len);
+        grd.addColorStop(0, hsl(L.hue - 10, L.sat, Math.max(40, L.light - 10), 0.3 * thin));
+        grd.addColorStop(0.5, hsl(L.hue, L.sat, L.light + 5, 0.15));
+        grd.addColorStop(1, hsl(L.hue, L.sat * 0.8, L.light + 10, 0.06));
+        petalPath(len, L.width, L.tip, G.shape.curl);
+        ctx.fillStyle = grd; ctx.fill();
+        for (let p = 0; p < 3; p++) {
+          ctx.save();
+          ctx.rotate(J(k * 5 + p) * 0.07);
+          const s = 1.04 - p * 0.13 + J(k * 5 + p + 3) * 0.03;
+          ctx.scale(s, s);
+          petalPath(len, L.width * (1 + 0.1 * J(k + p)), L.tip, G.shape.curl);
+          ctx.fillStyle = hsl(L.hue + 10 * J(k + p + 9), L.sat * 0.85, L.light + 14, 0.22 * (0.6 + 0.4 * thin));
+          ctx.fill();
+          ctx.restore();
+        }
+        // hard, darker edge where the wash dried
+        petalPath(len, L.width, L.tip, G.shape.curl);
+        ctx.strokeStyle = hsl(L.hue, L.sat, L.light - 20, 0.32);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      },
+      stamen(x, y, R, i) {
+        ctx.strokeStyle = hsl(G.center.hue, 40, 45, 0.45);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(x * 0.5 + J(i) * 4, y * 0.5, x, y); ctx.stroke();
+        ctx.fillStyle = hsl(G.center.hue, 70, 50, 0.6);
+        dot(x, y, Math.max(1.5, R * 0.02));
+      },
+      center(cr) {
+        const c = G.center;
+        ctx.globalCompositeOperation = "multiply";
+        for (let i = 0; i < 6; i++) {
+          ctx.fillStyle = hsl(c.hue + 15 * J(700 + i), 75, 62 - i * 3, 0.28);
+          dot(J(710 + i) * cr * 0.15, J(720 + i) * cr * 0.15, cr * (1 - i * 0.1));
+        }
+        if (c.dots) phyllotaxis(cr, (x, y, f, i) => {
+          if (i % 2) return;
+          ctx.fillStyle = hsl(c.hue - 30, 50, 30, 0.35);
+          dot(x, y, Math.max(0.8, cr * 0.045));
+        });
+        ctx.globalCompositeOperation = "source-over";
+      },
+      pollen: (a) => hsl(G.center.hue, 60, 45, a * 0.6),
+    },
+
+    // Pen-and-ink: outlines, hatching and a misregistered colour plate.
+    murekkep: {
+      label: "Mürekkep",
+      grain: 0.08,
+      stemStop: 0.3,
+      dark: () => false,
+      ink: (a = 0.9) => hsl(225, 35, 16, a),
+      bg() {
+        ctx.fillStyle = hsl(42, 45, 92);
+        ctx.fillRect(0, 0, W, H);
+        const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.8);
+        v.addColorStop(0, "rgba(120,90,40,0)");
+        v.addColorStop(1, "rgba(120,90,40,0.18)");
+        ctx.fillStyle = v;
+        ctx.fillRect(0, 0, W, H);
+      },
+      stem(k) {
+        const m = Math.min(W, H), w = G.stemWidth * m, pts = stemPath(k);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = hsl(G.stemHue, 55, 55, 0.45);
+        ctx.lineWidth = w; tracePolyline(pts, 3, 2); ctx.stroke();
+        ctx.strokeStyle = this.ink();
+        ctx.lineWidth = Math.max(3, w * 0.8); tracePolyline(pts); ctx.stroke();
+        ctx.strokeStyle = hsl(42, 45, 92);
+        ctx.lineWidth = Math.max(1, w * 0.8 - 2.6); tracePolyline(pts); ctx.stroke();
+        // a few hatch marks along one side
+        ctx.strokeStyle = this.ink(0.6); ctx.lineWidth = 0.8;
+        for (let i = 4; i < pts.length - 1; i += 4) {
+          const q = pts[i];
+          ctx.beginPath(); ctx.moveTo(q.x + w * 0.1, q.y); ctx.lineTo(q.x + w * 0.35, q.y - w * 0.3); ctx.stroke();
+        }
+      },
+      leaf(len, wid, side) {
+        ctx.save(); ctx.translate(3, 2);
+        ctx.fillStyle = hsl(G.stemHue, 55, 55, 0.4);
+        leafPath(len, wid, side); ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = this.ink(); ctx.lineWidth = 1.3;
+        leafPath(len, wid, side); ctx.stroke();
+        ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.5, -wid * 0.15 * side, len * 0.95, 0); ctx.stroke();
+        for (let v = 1; v < 5; v++) {
+          const x = len * v / 5;
+          ctx.beginPath(); ctx.moveTo(x, -wid * 0.1 * side); ctx.lineTo(x + len * 0.08, -wid * 0.55 * side); ctx.stroke();
+        }
+      },
+      petal(len, L, k, li) {
+        // colour plate, printed slightly off-register
+        if (li === G.petalLayers.length - 1 || G.petalLayers.length === 1 || k % 2 === 0) {
+          ctx.save(); ctx.translate(3, 2);
+          petalPath(len, L.width, L.tip, G.shape.curl);
+          ctx.fillStyle = hsl(L.hue, 75, 68, 0.45); ctx.fill();
+          ctx.restore();
+        }
+        // paper underneath so back petals are hidden
+        petalPath(len, L.width, L.tip, G.shape.curl);
+        ctx.fillStyle = hsl(42, 45, 92, 0.55); ctx.fill();
+        // hatching toward the base
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = this.ink(0.55); ctx.lineWidth = 0.7;
+        const w = len * L.width * 1.3, gap = Math.max(3, len / 16);
+        for (let y = -w; y < len * 0.45; y += gap) {
+          ctx.beginPath(); ctx.moveTo(-w, y); ctx.lineTo(w, y + w * 0.7); ctx.stroke();
+        }
+        ctx.restore();
+        // outline, drawn twice by a slightly unsteady hand
+        ctx.strokeStyle = this.ink(); ctx.lineWidth = 1.3;
+        petalPath(len, L.width, L.tip, G.shape.curl); ctx.stroke();
+        ctx.save(); ctx.rotate(J(k) * 0.02); ctx.strokeStyle = this.ink(0.35); ctx.lineWidth = 0.7;
+        petalPath(len * (1 + J(k + 1) * 0.02), L.width, L.tip, G.shape.curl); ctx.stroke();
+        ctx.restore();
+        ctx.lineWidth = 0.7; ctx.strokeStyle = this.ink(0.7);
+        ctx.beginPath(); ctx.moveTo(0, len * 0.08);
+        ctx.quadraticCurveTo(G.shape.curl * len * 0.3, len * 0.5, G.shape.curl * len * 0.7, len * 0.75); ctx.stroke();
+      },
+      stamen(x, y, R) {
+        ctx.strokeStyle = this.ink(0.8); ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke();
+        ctx.fillStyle = hsl(42, 45, 92);
+        dot(x, y, Math.max(2, R * 0.02)); ctx.stroke();
+      },
+      center(cr) {
+        ctx.save(); ctx.translate(3, 2);
+        ctx.fillStyle = hsl(G.center.hue, 80, 60, 0.6); dot(0, 0, cr);
+        ctx.restore();
+        ctx.fillStyle = hsl(42, 45, 92); dot(0, 0, cr);
+        ctx.strokeStyle = this.ink(); ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.fillStyle = this.ink(0.85);
+        phyllotaxis(cr, (x, y, f) => dot(x, y, Math.max(0.6, cr * 0.03 * (0.5 + f))));
+      },
+      pollen: (a) => hsl(225, 35, 16, a * 0.5),
+    },
+
+    // Glowing tubes of light on a night sky.
+    neon: {
+      label: "Neon",
+      grain: 0.04,
+      stemStop: 0.5,
+      dark: () => true,
+      bg(t) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, hsl(G.bg.hue, 45, 5));
+        g.addColorStop(1, hsl(G.bg.hue + 30, 40, 10));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        headGlow(t, 35, 0.22);
+        drawStars(0.7);
+        // a faint reflective floor line
+        ctx.strokeStyle = hsl(G.petalLayers[0].hue, 100, 60, 0.12);
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 6; i++) {
+          const y = H * (0.86 + i * i * 0.006);
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+      },
+      glow(color, blur) { ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = blur; },
+      stem(k) {
+        const pts = stemPath(k);
+        ctx.lineCap = "round";
+        ctx.globalCompositeOperation = "lighter";
+        this.glow(hsl(G.stemHue, 100, 50), 14);
+        ctx.lineWidth = 3; tracePolyline(pts); ctx.stroke();
+        ctx.shadowBlur = 0; ctx.strokeStyle = hsl(G.stemHue, 100, 85, 0.8);
+        ctx.lineWidth = 1; tracePolyline(pts); ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      },
+      leaf(len, wid, side) {
+        ctx.globalCompositeOperation = "lighter";
+        this.glow(hsl(G.stemHue, 100, 50), 12);
+        ctx.lineWidth = 2.2; leafPath(len, wid, side); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 1; ctx.strokeStyle = hsl(G.stemHue, 100, 80, 0.6);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len * 0.85, -wid * 0.05 * side); ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      },
+      petal(len, L) {
+        ctx.globalCompositeOperation = "lighter";
+        petalPath(len, L.width, L.tip, G.shape.curl);
+        const thin = Math.min(1, 6 / L.count);
+        ctx.fillStyle = hsl(L.hue, 100, 50, 0.05 * thin); ctx.fill();
+        this.glow(hsl(L.hue, 100, 58, 0.5 + 0.5 * thin), 16);
+        ctx.lineWidth = 2.4; ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = hsl(L.hue, 100, 88, 0.85 * thin); ctx.lineWidth = 0.9; ctx.stroke();
+        ctx.save(); ctx.scale(0.62, 0.62);
+        petalPath(len, L.width, L.tip, G.shape.curl);
+        ctx.strokeStyle = hsl(L.hue + 20, 100, 65, 0.35); ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.restore();
+        ctx.globalCompositeOperation = "source-over";
+      },
+      stamen(x, y, R) {
+        ctx.globalCompositeOperation = "lighter";
+        this.glow(hsl(G.center.hue, 100, 60), 8);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke();
+        ctx.fillStyle = hsl(G.center.hue, 100, 75);
+        dot(x, y, Math.max(1.5, R * 0.015));
+        ctx.shadowBlur = 0;
+        ctx.globalCompositeOperation = "source-over";
+      },
+      center(cr) {
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < 3; i++) {
+          this.glow(hsl(G.center.hue + i * 25, 100, 60), 12);
+          ctx.lineWidth = 2 - i * 0.4;
+          ctx.beginPath(); ctx.arc(0, 0, cr * (1 - i * 0.3), 0, TAU); ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        if (G.center.dots) phyllotaxis(cr * 0.6, (x, y, f, i) => {
+          if (i % 3) return;
+          ctx.fillStyle = hsl(G.center.hue, 100, 70, 0.7);
+          dot(x, y, 1);
+        });
+        ctx.globalCompositeOperation = "source-over";
+      },
+      pollen: (a) => hsl(G.petalLayers[0].hue, 100, 75, a),
+    },
+  };
+
+  // ---------- Composition ----------
+  function drawLeaves(t) {
+    const p = stemPoints();
+    const m = Math.min(W, H);
+    G.leaves.forEach((l, i) => {
+      const lt = easeBack(phase(t, 0.2 + l.at * 0.25, 0.45 + l.at * 0.25));
+      if (lt <= 0) return;
+      const at = 1 - l.at; // measured from the bottom
+      const a = bez(...p, at);
+      const b = bez(...p, Math.min(1, at + 0.01));
+      const len = l.len * m * lt;
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x) + l.side * l.angle);
+      S.leaf(len, len * l.w, l.side, i);
+      ctx.restore();
+    });
+  }
+
+  function drawHead(t) {
+    const head = headPos();
+    const R = G.size * Math.min(W, H);
     ctx.save();
     ctx.translate(head.x, head.y);
-    ctx.rotate(G.tilt * 0.3 + sway);
+    ctx.rotate(G.tilt * 0.3);
     ctx.scale(1, 0.92 + 0.08 * Math.cos(G.tilt));
 
-    // petals, back layer first
     G.petalLayers.forEach((layer, li) => {
       const L = R * layer.length;
       for (let i = 0; i < layer.count; i++) {
         const start = 0.42 + li * 0.08 + (i / layer.count) * 0.25;
         const pt = easeBack(phase(t, start, start + 0.22));
         if (pt <= 0) continue;
-        const ang = layer.rot + (i / layer.count) * Math.PI * 2 + (li % 2 ? Math.PI / layer.count : 0);
+        const ang = layer.rot + (i / layer.count) * TAU + (li % 2 ? Math.PI / layer.count : 0);
         ctx.save();
         ctx.rotate(ang);
-        const len = L * pt;
-        const grd = ctx.createLinearGradient(0, 0, 0, len);
-        grd.addColorStop(0, hsl(layer.hue - 10, layer.sat, layer.light * 0.55));
-        grd.addColorStop(0.45, hsl(layer.hue, layer.sat, layer.light));
-        grd.addColorStop(1, hsl(layer.hue + 8, layer.sat * 0.8, layer.tipLight));
-        petalPath(len, layer.width, layer.tip, G.shape.curl);
-        ctx.fillStyle = grd;
-        ctx.shadowColor = "rgba(0,0,0,0.25)";
-        ctx.shadowBlur = 10;
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = hsl(layer.hue, layer.sat, layer.light * 0.6, 0.5);
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-        // veins
-        ctx.strokeStyle = hsl(layer.hue, layer.sat, layer.light * 0.5, 0.25);
-        ctx.lineWidth = 0.7;
-        for (let v = -1; v <= 1; v++) {
-          ctx.beginPath();
-          ctx.moveTo(0, len * 0.05);
-          ctx.quadraticCurveTo(v * len * layer.width * 0.5, len * 0.5, v * len * layer.width * 0.35 + G.shape.curl * len * 0.7, len * 0.82);
-          ctx.stroke();
-        }
+        S.petal(L * pt, layer, li * 64 + i, li);
         ctx.restore();
       }
     });
 
-    // stamens
     const ct = easeBack(phase(t, 0.78, 0.98));
-    if (G.stamens && ct > 0) {
-      const Rs = R * G.center.r * 2.1 * ct;
-      for (let i = 0; i < G.stamens; i++) {
-        const a = (i / G.stamens) * Math.PI * 2 + G.petalLayers[0].rot;
-        const x = Math.cos(a) * Rs, y = Math.sin(a) * Rs;
-        ctx.strokeStyle = hsl(G.center.hue, 50, 70, 0.8);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke();
-        ctx.fillStyle = hsl(G.center.hue, 80, 55);
-        ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, R * 0.018), 0, Math.PI * 2); ctx.fill();
-      }
-    }
-
-    // center
     if (ct > 0) {
-      const cr = R * G.center.r * ct;
-      const cg = ctx.createRadialGradient(-cr * 0.3, -cr * 0.3, 0, 0, 0, cr);
-      cg.addColorStop(0, hsl(G.center.hue, 85, 70));
-      cg.addColorStop(1, hsl(G.center.hue - 15, 70, 30));
-      ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.arc(0, 0, cr, 0, Math.PI * 2); ctx.fill();
-      if (G.center.ring) {
-        ctx.strokeStyle = hsl(G.center.hue + 20, 80, 75, 0.6);
-        ctx.lineWidth = Math.max(1, cr * 0.08);
-        ctx.beginPath(); ctx.arc(0, 0, cr * 1.12, 0, Math.PI * 2); ctx.stroke();
-      }
-      if (G.center.dots) {
-        // phyllotaxis seeds
-        const n = Math.round(60 + cr * 2);
-        const golden = Math.PI * (3 - Math.sqrt(5));
-        for (let i = 0; i < n; i++) {
-          const rr = cr * 0.9 * Math.sqrt(i / n);
-          const a = i * golden;
-          ctx.fillStyle = hsl(G.center.hue - 25, 60, 20 + (i / n) * 25, 0.8);
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, Math.max(0.6, cr * 0.035), 0, Math.PI * 2);
-          ctx.fill();
+      if (G.stamens) {
+        const Rs = R * G.center.r * 2.1 * ct;
+        for (let i = 0; i < G.stamens; i++) {
+          const a = (i / G.stamens) * TAU + G.petalLayers[0].rot;
+          S.stamen(Math.cos(a) * Rs, Math.sin(a) * Rs, R, i);
         }
       }
+      S.center(R * G.center.r * ct);
     }
     ctx.restore();
+  }
+
+  function drawPlant(t) {
+    S.stem(phase(t, 0, 0.42));
+    drawLeaves(t);
+    drawHead(t);
   }
 
   function drawPollen(t, now) {
@@ -486,21 +805,49 @@
       const life = ((now / 1000) * p.s + p.o) % 1;
       const x = head.x + p.x * m + Math.sin(life * 6 + p.o * 10) * 12;
       const y = head.y - life * m * 0.6 + p.y * m;
-      ctx.fillStyle = hsl(G.center.hue, 90, 80, k * 0.7 * Math.sin(life * Math.PI));
-      ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = S.pollen(k * 0.7 * Math.sin(life * Math.PI));
+      dot(x, y, p.r);
     }
+  }
+
+  // Once fully grown the plant is painted once into an offscreen canvas,
+  // then only swayed; this keeps heavy styles (glow, washes) smooth on phones.
+  function buildCache() {
+    const c = document.createElement("canvas");
+    c.width = cv.width; c.height = cv.height;
+    ctx = c.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawPlant(1);
+    ctx = mainCtx;
+    return c;
   }
 
   const DURATION = 5200;
   function frame(now) {
     const t = Math.min(1, (now - startTime) / DURATION);
+    ctx = mainCtx;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    drawBackground(t);
-    drawStem(phase(t, 0, 0.42));
-    drawLeaves(t);
-    drawHead(t, now);
+    ctx.globalCompositeOperation = "source-over";
+    S.bg(t);
+    if (t < 1) {
+      drawPlant(t);
+    } else {
+      if (!cache) cache = buildCache();
+      const base = stemPoints()[0];
+      const sway = Math.sin(now / 1900) * 0.006 + Math.sin(now / 1100) * 0.002;
+      ctx.save();
+      ctx.translate(base.x, base.y); ctx.rotate(sway); ctx.translate(-base.x, -base.y);
+      ctx.drawImage(cache, 0, 0, W, H);
+      ctx.restore();
+    }
     drawPollen(t, now);
-    if (grain) { ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H); }
+    if (grain) {
+      ctx.globalAlpha = S.grain;
+      ctx.globalCompositeOperation = S.dark() ? "screen" : "multiply";
+      ctx.fillStyle = grain; ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
     if (t >= 0.85) {
       document.getElementById("top").classList.add("show");
       document.getElementById("bottom").classList.add("show");
@@ -509,12 +856,30 @@
   }
 
   // ---------- Life cycle ----------
+  // The style comes from its own stream of the seed, so it never changes
+  // the shape or colours a moment would have in any other style.
+  const STYLE_ODDS = [["klasik", 0.34], ["suluboya", 0.24], ["murekkep", 0.2], ["neon", 0.22]];
+  function styleFor(seed) {
+    let x = makeRng(seed + ":stil").next();
+    for (const [key, p] of STYLE_ODDS) { if ((x -= p) < 0) return key; }
+    return "klasik";
+  }
+  const forced = new URLSearchParams(location.search).get("stil");
+  const forcedStyle = forced && STYLES[forced] ? forced : null;
+
   let currentSeed = "", currentDate = null;
   function plant(date, seed) {
     currentDate = date;
     currentSeed = seed || seedFromDate(date);
     G = genome(currentSeed);
     const R = G.R;
+    const styleKey = forcedStyle || styleFor(currentSeed);
+    S = STYLES[styleKey];
+    cache = null;
+    const JR = makeRng(currentSeed + ":jit");
+    G.jit = Array.from({ length: 1024 }, () => JR.next() * 2 - 1);
+    document.body.classList.toggle("paper", !S.dark());
+    document.querySelector('meta[name="theme-color"]').content = S.dark() ? "#14101a" : "#f1ece2";
     stars = Array.from({ length: 70 }, () => ({
       x: R.next(), y: R.next() * 0.7, r: R.range(0.4, 1.4), a: R.range(0.3, 0.9), p: R.range(0, 6.28), s: R.range(0.5, 2),
     }));
@@ -524,11 +889,11 @@
 
     document.getElementById("date").textContent = `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
     document.getElementById("time").textContent = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-    document.getElementById("name").textContent = G.name;
+    document.getElementById("name").textContent = `${G.name} · ${S.label}`;
     document.getElementById("top").classList.remove("show");
     document.getElementById("bottom").classList.remove("show");
     document.title = `${G.name} · ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-    try { history.replaceState(null, "", `?an=${currentSeed}`); } catch (_) { /* sandboxed viewers */ }
+    try { history.replaceState(null, "", `?an=${currentSeed}${forcedStyle ? "&stil=" + forcedStyle : ""}`); } catch (_) { /* sandboxed viewers */ }
     startTime = performance.now();
   }
 
