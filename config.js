@@ -4,6 +4,6 @@
 // "publishable" (ya da eski "anon public") anahtar. Bu anahtar herkese açık
 // olacak şekilde tasarlandı; verileri veri tabanındaki RLS kuralları korur.
 window.CICEK_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://elsgvybyaibfuplvhcez.supabase.co",
+  supabaseAnonKey: "sb_publishable_UqcMiL_7Gh-8ykWZT_3T6g_CsEPuvIN",
 };
