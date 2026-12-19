@@ -42,3 +42,6 @@ grant select on public.events to authenticated;
 
 insert into public.admins (email) values ('SENIN-EPOSTAN@ornek.com')
   on conflict do nothing;
+
+-- API'nin yeni tabloları hemen görmesi için
+notify pgrst, 'reload schema';

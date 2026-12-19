@@ -213,7 +213,11 @@ a{color:var(--accent)}
         headers: { apikey: KEY, Authorization: "Bearer " + (await token()), Range: `${from}-${from + page - 1}`, "Range-Unit": "items" },
       });
       if (r.status === 401) { saveSession(null); throw new Error("auth"); }
-      if (!r.ok && r.status !== 416) throw new Error("Veriler alınamadı (" + r.status + ")");
+      if (!r.ok && r.status !== 416) {
+        const j = await r.json().catch(() => ({}));
+        if (j.code === "PGRST205") throw new Error("Veri tabanında events tablosu yok: supabase/schema.sql Supabase SQL Editor'de çalıştırılmalı.");
+        throw new Error("Veriler alınamadı (" + r.status + (j.message ? ": " + j.message : "") + ")");
+      }
       const chunk = r.status === 416 ? [] : await r.json();
       rows.push(...chunk);
       if (chunk.length < page) break;
