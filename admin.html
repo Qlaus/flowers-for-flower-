@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#17121d">
+<title>Çiçek Paneli</title>
+<style>
+/*
+VOICE: quiet night-garden ledger — the flower site's own dusk, read with a clear head.
+IDEA: a gardener's notebook of moments: every visit is a flower that was drawn.
+PICTURE: the daily bars and the 24-hour "flower clock" carry the page.
+COLOUR and TYPE: plum night #17121d, petal pink #f08bb0 as the one accent, style colours only where styles are named; Georgia for titles, system sans with tabular figures for numbers.
+LAYOUT: one column on phones; above 900px a two-column grid under full-width KPIs and the daily chart.
+*/
+:root{color-scheme:dark;--bg:#17121d;--card:#211a29;--line:#3a3044;--ink:#f3eef6;--muted:#b3a8bd;--accent:#f08bb0;--good:#8fd6a5;--bad:#f2a08b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;margin:0;text-wrap:balance;line-height:1.1}
+h1{font-size:clamp(26px,6vw,40px)}
+h2{font-size:20px;margin-bottom:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px max(4vw,16px) 48px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px;margin-bottom:18px}
+.sub{color:var(--muted);font-size:14px;margin-top:6px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.chip,input{font:inherit;font-size:15px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-height:44px;cursor:pointer}
+button:hover,.chip:hover{border-color:var(--muted)}
+button:focus-visible,.chip:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#2a1020}
+.primary{background:var(--accent);border-color:var(--accent);color:#2a1020;font-weight:600}
+.ghost{border-color:transparent;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.kpi .v{font-size:clamp(28px,7vw,38px);font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
+.kpi .l{color:var(--muted);font-size:14px}
+.kpi .d{font-size:13px;margin-top:4px;color:var(--muted)}
+.kpi .d span{white-space:nowrap}
+.up{color:var(--good)}.down{color:var(--bad)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.wide{grid-column:1/-1}}
+.fig{position:relative;height:220px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig.tall{height:260px}
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.row .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row .track{height:12px;background:#2c2435;border-radius:6px;overflow:hidden}
+.row .fill{height:100%;border-radius:6px}
+.row .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid #2c2435;vertical-align:top}
+td.t{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
+a{color:var(--accent)}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.dotc{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.login{max-width:380px;margin:12vh auto 0}
+.login form{display:grid;gap:12px;margin-top:18px}
+.login input{border-radius:12px;font-size:16px;cursor:text}
+.msg{font-size:14px;color:var(--bad);min-height:1.5em}
+.note{font-size:14px;color:var(--muted)}
+.banner{background:#2b2036;border:1px dashed var(--line);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--muted);margin-bottom:14px}
+.empty{color:var(--muted);font-size:15px;padding:20px 0;text-align:center}
+.hide{display:none!important}
+@media(max-width:600px){
+  .row{grid-template-columns:6em minmax(0,1fr) 4em}
+  .stack thead{display:none}
+  .stack tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding-block:9px;border-bottom:1px solid #2c2435}
+  .stack td{border:0;padding:1px 0}
+  .stack td[data-l=Olay],.stack td[data-l=Tarz]{text-align:right}
+  .stack td[data-l=Cihaz]{display:none}
+  .stack td[data-l=Çiçek]{order:3}.stack td[data-l=Tarz]{order:4}
+}
+@media(prefers-reduced-motion:no-preference){.fill{transition:width .6s ease}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="login hide" id="loginView">
+    <h1>Çiçek Paneli</h1>
+    <p class="sub">Bu Anın Çiçeği ziyaret istatistikleri</p>
+    <form id="loginForm">
+      <input id="email" type="email" autocomplete="username" placeholder="E-posta" required>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Şifre" required>
+      <button class="primary" type="submit" id="loginBtn">Giriş yap</button>
+      <div class="msg" id="loginMsg" role="alert"></div>
+    </form>
+    <p class="note" id="setupNote"></p>
+    <p class="note"><a href="?demo">Örnek verilerle paneli gör</a></p>
+  </section>
+
+  <main class="hide" id="dashView">
+    <header>
+      <div>
+        <h1 id="headline">Çiçek Paneli</h1>
+        <div class="sub" id="subline"></div>
+      </div>
+      <div class="bar" role="group" aria-label="Zaman aralığı">
+        <button class="chip" data-range="1">Bugün</button>
+        <button class="chip" data-range="7">7 gün</button>
+        <button class="chip" data-range="30">30 gün</button>
+        <button class="chip" data-range="90">90 gün</button>
+        <button class="chip" data-range="0">Tümü</button>
+      </div>
+    </header>
+    <div class="banner hide" id="demoBanner">Örnek veriler gösteriliyor — gerçek istatistikler için <code>config.js</code> doldurulup giriş yapılmalı.</div>
+
+    <section class="kpis" id="kpis"></section>
+
+    <div class="grid">
+      <section class="card wide">
+        <h2 id="dailyTitle">Günlük ziyaretler</h2>
+        <p class="note" id="dailyNote" style="margin:-6px 0 10px"><span class="dotc" style="background:#a8638a"></span>ziyaret <span class="dotc" style="background:#f3eef6;opacity:.6;margin-left:10px"></span>tekil kişi</p>
+        <div class="fig tall" id="daily"></div>
+      </section>
+      <section class="card">
+        <h2>Çiçek saati</h2>
+        <p class="note" style="margin:-6px 0 10px">Çizilen çiçeklerin doğduğu saat (ziyaretçinin yerel saati)</p>
+        <div class="fig" id="hours"></div>
+      </section>
+      <section class="card">
+        <h2>Sanat tarzları</h2>
+        <div class="rows" id="styles"></div>
+      </section>
+      <section class="card">
+        <h2>Cihazlar</h2>
+        <div class="rows" id="devices"></div>
+      </section>
+      <section class="card">
+        <h2>Nereden geldiler</h2>
+        <div class="rows" id="sources"></div>
+      </section>
+      <section class="card wide">
+        <h2>Son çiçekler</h2>
+        <table class="stack">
+          <thead><tr><th>Zaman</th><th>Olay</th><th>Çiçek</th><th>Tarz</th><th>Cihaz</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <div class="bar" style="margin-top:18px;justify-content:space-between">
+      <div class="bar">
+        <button id="refresh">Yenile</button>
+        <button id="noTrack" class="ghost"></button>
+      </div>
+      <div class="bar">
+        <span class="note" id="updated"></span>
+        <button id="logout" class="ghost">Çıkış</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="config.js"></script>
+<script>
+{
+  const CFG = window.CICEK_CONFIG || {};
+  const BASE = (CFG.supabaseUrl || "").replace(/\/$/, "");
+  const KEY = CFG.supabaseAnonKey || "";
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  const CONFIGURED = !!(BASE && KEY);
+
+  const STYLE = {
+    klasik:   { label: "Yağlı boya", color: "#e8956a" },
+    suluboya: { label: "Suluboya",   color: "#8fb8de" },
+    murekkep: { label: "Mürekkep",   color: "#d6ccb4" },
+    neon:     { label: "Neon",       color: "#ff5ad9" },
+  };
+  const TYPE = { visit: "Ziyaret", new: "Yeni an", save: "Kaydet" };
+  const DEVICE = { mobile: "Telefon", tablet: "Tablet", desktop: "Bilgisayar" };
+  const MONTHS = ["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (n) => n.toLocaleString("tr-TR");
+  const pad = (n) => String(n).padStart(2, "0");
+  const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+  // ---------- Auth (Supabase REST, no library) ----------
+  const SKEY = "cicek_admin_session";
+  let session = null;
+  try { session = JSON.parse(localStorage.getItem(SKEY) || "null"); } catch (_) {}
+  const saveSession = (s) => { session = s; try { s ? localStorage.setItem(SKEY, JSON.stringify(s)) : localStorage.removeItem(SKEY); } catch (_) {} };
+
+  async function authRequest(grant, body) {
+    const r = await fetch(`${BASE}/auth/v1/token?grant_type=${grant}`, {
+      method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || "Giriş başarısız");
+    return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() / 1000 + (j.expires_in || 3600), email: j.user && j.user.email };
+  }
+
+  async function token() {
+    if (!session) throw new Error("auth");
+    if (session.exp - 60 < Date.now() / 1000) {
+      try { saveSession({ ...(await authRequest("refresh_token", { refresh_token: session.refresh })), email: session.email }); }
+      catch (_) { saveSession(null); throw new Error("auth"); }
+    }
+    return session.access;
+  }
+
+  async function fetchEvents(since) {
+    const rows = [], page = 1000;
+    const cols = "created_at,type,seed,style,flower,visitor,first_visit,shared,device,referrer";
+    const filter = since ? `&created_at=gte.${encodeURIComponent(since.toISOString())}` : "";
+    for (let from = 0; from < 100000; from += page) {
+      const r = await fetch(`${BASE}/rest/v1/events?select=${cols}${filter}&order=created_at.desc`, {
+        headers: { apikey: KEY, Authorization: "Bearer " + (await token()), Range: `${from}-${from + page - 1}`, "Range-Unit": "items" },
+      });
+      if (r.status === 401) { saveSession(null); throw new Error("auth"); }
+      if (!r.ok && r.status !== 416) throw new Error("Veriler alınamadı (" + r.status + ")");
+      const chunk = r.status === 416 ? [] : await r.json();
+      rows.push(...chunk);
+      if (chunk.length < page) break;
+    }
+    return rows;
+  }
+
+  // ---------- Demo data ----------
+  function demoEvents() {
+    let s = 7;
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const names = ["Sabah Lalesi","Kadife Zambağı","Gece Gülü","Ay Nergisi","Sis Menekşesi","Altın Papatyası","Yıldız Orkidesi","Şafak Yasemini"];
+    const styles = ["klasik","klasik","suluboya","suluboya","murekkep","neon","neon"];
+    const refs = [null,null,null,"instagram.com","t.co","whatsapp.com","google.com"];
+    const out = [], now = Date.now(), visitors = Array.from({ length: 140 }, (_, i) => "v" + i), seen = new Set();
+    for (let d = 95; d >= 0; d--) {
+      const n = Math.round((6 + (95 - d) * 0.35) * (0.6 + rnd() * 0.8) * (new Date(now - d * 864e5).getDay() % 6 ? 1 : 1.4));
+      for (let i = 0; i < n; i++) {
+        const hour = [8,9,12,13,19,20,21,22,23,0,1,15,17][Math.floor(rnd() * 13)];
+        const t = new Date(now - d * 864e5); t.setHours(hour, Math.floor(rnd() * 60), Math.floor(rnd() * 60));
+        if (t.getTime() > now) continue;
+        const pool = Math.min(visitors.length, 12 + Math.floor((95 - d) * 1.4));
+        const v = visitors[Math.floor((1 - rnd() ** 1.8) * pool)];
+        const seed = `${t.getFullYear()}${pad(t.getMonth()+1)}${pad(t.getDate())}${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}`;
+        const base = { seed, style: styles[Math.floor(rnd() * styles.length)], flower: names[Math.floor(rnd() * names.length)], visitor: v, device: rnd() < 0.78 ? "mobile" : rnd() < 0.5 ? "tablet" : "desktop" };
+        out.push({ ...base, created_at: t.toISOString(), type: "visit", first_visit: !seen.has(v), shared: rnd() < 0.12, referrer: refs[Math.floor(rnd() * refs.length)] });
+        seen.add(v);
+        const extra = Math.floor(rnd() * 3);
+        for (let k = 0; k < extra; k++) out.push({ ...base, style: styles[Math.floor(rnd() * styles.length)], created_at: new Date(t.getTime() + (k + 1) * 9000).toISOString(), type: "new" });
+        if (rnd() < 0.15) out.push({ ...base, created_at: new Date(t.getTime() + 30000).toISOString(), type: "save" });
+      }
+    }
+    return out.filter((e) => new Date(e.created_at).getTime() <= now).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  // ---------- State ----------
+  let all = [], range = 7;
+  try { range = +(localStorage.getItem("cicek_admin_range") ?? 7); } catch (_) {}
+
+  function periodBounds() {
+    const today = startOfDay(new Date());
+    if (!range) return { from: null, prev: null };
+    const from = new Date(today); from.setDate(from.getDate() - (range - 1));
+    const prev = new Date(from); prev.setDate(prev.getDate() - range);
+    return { from, prev };
+  }
+
+  function summarize(ev) {
+    const visits = ev.filter((e) => e.type === "visit");
+    return {
+      visits: visits.length,
+      unique: new Set(visits.map((e) => e.visitor).filter(Boolean)).size,
+      newcomers: visits.filter((e) => e.first_visit).length,
+      flowers: ev.filter((e) => e.type !== "save").length,
+      saves: ev.filter((e) => e.type === "save").length,
+      shared: visits.filter((e) => e.shared).length,
+    };
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    const { from, prev } = periodBounds();
+    const inRange = from ? all.filter((e) => new Date(e.created_at) >= from) : all;
+    const before = from ? all.filter((e) => { const t = new Date(e.created_at); return t >= prev && t < from; }) : [];
+    const cur = summarize(inRange), old = summarize(before);
+
+    document.querySelectorAll("[data-range]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.range === range)));
+    const label = { 1: "bugün", 7: "son 7 günde", 30: "son 30 günde", 90: "son 90 günde", 0: "şimdiye kadar" }[range];
+    $("headline").textContent = `${label[0].toUpperCase() + label.slice(1)} ${fmt(cur.flowers)} çiçek açtı`;
+    $("subline").textContent = `${fmt(cur.visits)} ziyaret · ${fmt(cur.unique)} kişi · ${fmt(cur.saves)} çiçek kaydedildi`;
+
+    const delta = (a, b) => {
+      if (!from) return "";
+      if (!b) return `<span>önceki dönem: 0</span>`;
+      const p = Math.round(((a - b) / b) * 100);
+      return `<span class="${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} %${Math.abs(p)}</span> <span>önceki: ${fmt(b)}</span>`;
+    };
+    const tiles = [
+      ["Ziyaret", cur.visits, old.visits],
+      ["Tekil ziyaretçi", cur.unique, old.unique],
+      ["İlk kez gelen", cur.newcomers, old.newcomers],
+      ["Çizilen çiçek", cur.flowers, old.flowers],
+      ["Kaydedilen", cur.saves, old.saves],
+      ["Paylaşılan linkle", cur.shared, old.shared],
+    ];
+    $("kpis").innerHTML = tiles.map(([l, v, o]) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${fmt(v)}</div><div class="d">${delta(v, o)}</div></div>`).join("");
+
+    renderDaily(inRange, from);
+    renderHours(inRange);
+    renderRows("styles", count(inRange.filter((e) => e.type !== "save"), (e) => e.style), (k) => STYLE[k]?.label || k, (k) => STYLE[k]?.color);
+    renderRows("devices", count(inRange.filter((e) => e.type === "visit"), (e) => e.device), (k) => DEVICE[k] || k);
+    renderRows("sources", count(inRange.filter((e) => e.type === "visit"), (e) => e.shared ? "Paylaşılan link" : (e.referrer || "Doğrudan")), (k) => k, null, 7);
+    renderRecent(inRange.slice(0, 30));
+
+    const t = new Date();
+    $("updated").textContent = DEMO ? "Örnek veri" : `Güncellendi ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+  }
+
+  function count(ev, keyFn) {
+    const m = new Map();
+    for (const e of ev) { const k = keyFn(e); if (k) m.set(k, (m.get(k) || 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }
+
+  function renderRows(id, entries, labelFn, colorFn, limit = 10) {
+    const el = $(id);
+    if (!entries.length) { el.innerHTML = `<div class="empty">Henüz veri yok</div>`; return; }
+    const total = entries.reduce((s, [, n]) => s + n, 0);
+    const max = entries[0][1];
+    el.innerHTML = entries.slice(0, limit).map(([k, n]) => {
+      const c = (colorFn && colorFn(k)) || "var(--accent)";
+      return `<div class="row"><div class="lab" title="${esc(labelFn(k))}">${esc(labelFn(k))}</div>
+        <div class="track"><div class="fill" style="width:${(n / max) * 100}%;background:${c}"></div></div>
+        <div class="n">${fmt(n)} <span class="note">%${Math.round((n / total) * 100)}</span></div></div>`;
+    }).join("");
+  }
+
+  // Bar chart drawn at the container's real pixel size.
+  function barChart(host, bars, opt = {}) {
+    const draw = () => {
+      const W = host.clientWidth, H = host.clientHeight;
+      if (!W) return;
+      const padL = 34, padB = 26, padT = 10, iw = W - padL - 4, ih = H - padB - padT;
+      const max = Math.max(1, ...bars.map((b) => b.v));
+      const step = niceStep(max), top = Math.ceil(max / step) * step;
+      const bw = iw / bars.length, gap = Math.min(4, bw * 0.25);
+      let svg = "";
+      for (let y = 0; y <= top; y += step) {
+        const py = padT + ih - (y / top) * ih;
+        svg += `<line x1="${padL}" x2="${W}" y1="${py}" y2="${py}" stroke="#3a3044" stroke-width="1"/>`;
+        svg += `<text x="${padL - 6}" y="${py + 4}" fill="#b3a8bd" font-size="11" text-anchor="end">${fmt(y)}</text>`;
+      }
+      const every = Math.max(1, Math.ceil(bars.length / Math.floor(iw / (opt.labelWidth || 42))));
+      bars.forEach((b, i) => {
+        const h = (b.v / top) * ih, x = padL + i * bw + gap / 2, w = Math.max(1, bw - gap);
+        svg += `<rect x="${x}" y="${padT + ih - h}" width="${w}" height="${Math.max(0, h)}" rx="${Math.min(3, w / 3)}" fill="${b.hi ? "#f08bb0" : "#a8638a"}"><title>${esc(b.tip)}</title></rect>`;
+        if (b.v2 != null && b.v2 > 0) {
+          const h2 = (b.v2 / top) * ih;
+          svg += `<rect x="${x + w * 0.3}" y="${padT + ih - h2}" width="${w * 0.4}" height="${h2}" rx="1" fill="#f3eef6" opacity=".55"><title>${esc(b.tip)}</title></rect>`;
+        }
+        if (i % every === 0) {
+          svg += `<text x="${x + w / 2}" y="${H - 6}" fill="#b3a8bd" font-size="11" text-anchor="middle">${esc(b.label)}</text>`;
+        }
+      });
+      host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.aria || "")}">${svg}</svg>`;
+    };
+    host._ro && host._ro.disconnect();
+    host._ro = new ResizeObserver(draw);
+    host._ro.observe(host);
+    draw();
+  }
+  function niceStep(max) {
+    const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    return [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw) || p * 10;
+  }
+
+  function renderDaily(ev, from) {
+    const host = $("daily");
+    const first = from || (all.length ? startOfDay(new Date(all[all.length - 1].created_at)) : startOfDay(new Date()));
+    const days = [], byDay = new Map(), uniq = new Map();
+    for (const e of ev) {
+      if (e.type !== "visit") continue;
+      const k = dayKey(new Date(e.created_at));
+      byDay.set(k, (byDay.get(k) || 0) + 1);
+      if (!uniq.has(k)) uniq.set(k, new Set());
+      uniq.get(k).add(e.visitor);
+    }
+    if (range === 1) {
+      // today: by hour of arrival
+      const hrs = Array(24).fill(0);
+      ev.filter((e) => e.type === "visit").forEach((e) => hrs[new Date(e.created_at).getHours()]++);
+      const nowH = new Date().getHours();
+      $("dailyTitle").textContent = "Bugün saat saat ziyaretler";
+      $("dailyNote").classList.add("hide");
+      barChart(host, hrs.map((v, h) => ({ v, label: pad(h), hi: h === nowH, tip: `${pad(h)}:00 — ${v} ziyaret` })), { aria: "Bugünkü saatlik ziyaretler", labelWidth: 26 });
+      return;
+    }
+    $("dailyTitle").textContent = "Günlük ziyaretler";
+    $("dailyNote").classList.remove("hide");
+    const today = startOfDay(new Date());
+    for (let d = new Date(first); d <= today; d.setDate(d.getDate() + 1)) {
+      const k = dayKey(d), v = byDay.get(k) || 0, u = uniq.get(k)?.size || 0;
+      days.push({ v, v2: u, label: `${d.getDate()} ${MONTHS[d.getMonth()]}`, hi: k === dayKey(today), tip: `${d.getDate()} ${MONTHS[d.getMonth()]}: ${v} ziyaret, ${u} kişi` });
+    }
+    barChart(host, days, { aria: "Günlük ziyaret sayıları", labelWidth: 52 });
+  }
+
+  function renderHours(ev) {
+    const hrs = Array(24).fill(0);
+    ev.forEach((e) => { if (e.type !== "save" && e.seed) hrs[+e.seed.slice(8, 10)]++; });
+    const peak = hrs.indexOf(Math.max(...hrs));
+    barChart($("hours"), hrs.map((v, h) => ({ v, label: pad(h), hi: v > 0 && h === peak, tip: `${pad(h)}:00–${pad(h)}:59 — ${v} çiçek` })), { aria: "Saatlere göre çiçekler", labelWidth: 26 });
+  }
+
+  function renderRecent(ev) {
+    const tb = $("recent");
+    if (!ev.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">Bu aralıkta çiçek yok</td></tr>`; return; }
+    const site = new URL("./", location.href);
+    tb.innerHTML = ev.map((e) => {
+      const t = new Date(e.created_at);
+      const st = STYLE[e.style];
+      const link = e.seed ? `${site.href}?an=${encodeURIComponent(e.seed)}${e.style ? "&stil=" + encodeURIComponent(e.style) : ""}` : null;
+      return `<tr>
+        <td class="t" data-l="Zaman">${t.getDate()} ${MONTHS[t.getMonth()]} ${pad(t.getHours())}:${pad(t.getMinutes())}</td>
+        <td data-l="Olay"><span class="pill">${esc(TYPE[e.type] || e.type)}</span>${e.first_visit ? ' <span class="pill" style="border-color:#8fd6a5;color:#8fd6a5">ilk</span>' : ""}</td>
+        <td data-l="Çiçek">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(e.flower || e.seed)}</a>` : esc(e.flower)}</td>
+        <td data-l="Tarz"><span class="dotc" style="background:${st ? st.color : "#888"}"></span>${esc(st ? st.label : e.style)}</td>
+        <td data-l="Cihaz">${esc(DEVICE[e.device] || e.device || "—")}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  // ---------- Flow ----------
+  async function load() {
+    $("updated").textContent = "Yükleniyor…";
+    try {
+      if (DEMO) all = demoEvents();
+      else all = await fetchEvents(null);
+      render();
+      if (!DEMO && !all.length) {
+        $("headline").textContent = "Henüz kayıt yok";
+        $("subline").textContent = `Site ziyaret edildikçe burası dolacak. Hâlâ boşsa ${session?.email || "e-postan"} adresinin admins tablosunda olduğundan emin ol.`;
+      }
+    } catch (err) {
+      if (err.message === "auth") return showLogin("Oturum süresi doldu, tekrar giriş yap.");
+      $("updated").textContent = err.message;
+    }
+  }
+
+  function showLogin(msg = "") {
+    $("dashView").classList.add("hide");
+    $("loginView").classList.remove("hide");
+    $("loginMsg").textContent = msg;
+    if (!CONFIGURED) {
+      $("setupNote").textContent = "Supabase bağlantısı henüz yapılmadı: config.js dosyasına proje adresi ve anahtar girilmeli (README'deki adımlar).";
+      $("loginBtn").disabled = true;
+    }
+  }
+  function showDash() {
+    $("loginView").classList.add("hide");
+    $("dashView").classList.remove("hide");
+    $("demoBanner").classList.toggle("hide", !DEMO);
+    $("logout").classList.toggle("hide", DEMO);
+    load();
+  }
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("loginBtn").disabled = true; $("loginMsg").textContent = "";
+    try {
+      saveSession(await authRequest("password", { email: $("email").value.trim(), password: $("password").value }));
+      $("password").value = "";
+      showDash();
+    } catch (err) {
+      $("loginMsg").textContent = /invalid/i.test(err.message) ? "E-posta ya da şifre yanlış." : err.message;
+    } finally { $("loginBtn").disabled = !CONFIGURED; }
+  });
+
+  document.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => {
+    range = +b.dataset.range;
+    try { localStorage.setItem("cicek_admin_range", String(range)); } catch (_) {}
+    render();
+  }));
+  $("refresh").addEventListener("click", load);
+  $("logout").addEventListener("click", () => {
+    if (session) fetch(`${BASE}/auth/v1/logout`, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + session.access } }).catch(() => {});
+    saveSession(null);
+    showLogin();
+  });
+
+  // Keep the admin's own visits out of the statistics.
+  function paintNoTrack() {
+    let off = false;
+    try { off = !!localStorage.getItem("cicek_no_track"); } catch (_) {}
+    $("noTrack").textContent = off ? "Bu cihaz sayılmıyor ✓" : "Bu cihazdaki ziyaretlerimi sayma";
+  }
+  $("noTrack").addEventListener("click", () => {
+    try {
+      localStorage.getItem("cicek_no_track") ? localStorage.removeItem("cicek_no_track") : localStorage.setItem("cicek_no_track", "1");
+    } catch (_) {}
+    paintNoTrack();
+  });
+  paintNoTrack();
+
+  setInterval(() => { if (!DEMO && session && !document.hidden && !$("dashView").classList.contains("hide")) load(); }, 120000);
+
+  if (DEMO || (CONFIGURED && session)) showDash(); else showLogin();
+}
+</script>
+</body>
+</html>
