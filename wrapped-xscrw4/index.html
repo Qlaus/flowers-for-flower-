@@ -226,7 +226,7 @@ html,body,.tap,button{touch-action:manipulation}
 </head>
 <body>
 <div class="stage" id="stage">
-  <div class="progress" aria-hidden="true"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+  <div class="progress" aria-hidden="true"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
 
   <section class="screen s1 center active" aria-label="Kapak">
     <svg class="deco flower" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g fill="currentColor"><ellipse cx="50" cy="27" rx="14" ry="23"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(72 50 50)"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(144 50 50)"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(216 50 50)"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(288 50 50)"/></g><circle cx="50" cy="50" r="9" fill="#F2C46B"/></svg>
@@ -286,12 +286,21 @@ html,body,.tap,button{touch-action:manipulation}
     </div>
   </section>
 
-  <section class="screen s8" aria-label="Kahve ısrarı">
+  <section class="screen s8" aria-label="Yol arkadaşları">
     <svg class="deco petals" viewBox="0 0 200 120" aria-hidden="true" focusable="false"><g fill="currentColor"><ellipse cx="40" cy="30" rx="10" ry="18" transform="rotate(-30 40 30)"/><ellipse cx="110" cy="60" rx="9" ry="16" transform="rotate(20 110 60)"/><ellipse cx="170" cy="25" rx="8" ry="14" transform="rotate(50 170 25)"/><ellipse cx="75" cy="95" rx="8" ry="15" transform="rotate(-60 75 95)"/><ellipse cx="150" cy="100" rx="7" ry="12" transform="rotate(10 150 100)"/></g></svg>
-    <p class="label">Alper</p>
-    <p class="big-number">35</p>
-    <p class="sub">kere 'kahve' dedi, Zeynep 4.</p>
-    <p class="sub">İlk 'kahve' ve ilk 'maçha' daha ilk gün geçti: 18 Kasım.</p>
+    <p class="label">Ders, ödev ve sınav</p>
+    <p class="big-number">203</p>
+    <p class="sub">mesajda birbirimizin yol arkadaşı olduk.</p>
+    <p class="sub">Spor ve salon da 83 mesajda geçti.</p>
+  </section>
+  <section class="screen s7" aria-label="Çıkartma ve video kraliçesi">
+    <svg class="deco flower" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g fill="currentColor"><ellipse cx="50" cy="27" rx="14" ry="23"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(72 50 50)"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(144 50 50)"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(216 50 50)"/><ellipse cx="50" cy="27" rx="14" ry="23" transform="rotate(288 50 50)"/></g><circle cx="50" cy="50" r="9" fill="#F2C46B"/></svg>
+    <h2 class="headline">Çıkartma ve video kraliçesi: Zeynep</h2>
+    <div class="pair">
+      <div class="item win"><p class="name">Zeynep</p><p class="num">119</p></div>
+      <div class="item lose"><p class="name">Alper</p><p class="num">57</p></div>
+    </div>
+    <p class="sub" style="margin-top:18px">Çıkartma sayısı. Zeynep ayrıca 45 video ve 11 sesli mesaj gönderdi, sen 8 video.</p>
   </section>
 
   <section class="screen s9" aria-label="İmza kelimeler">
@@ -332,7 +341,7 @@ const HOT = "2026-12-07";
 const stage = document.getElementById("stage");
 const screens = Array.prototype.slice.call(document.querySelectorAll(".screen"));
 const bars = Array.prototype.slice.call(document.querySelectorAll(".bar"));
-const LIGHT = [2,5,6,7,10];
+const LIGHT = [2,5,6,7,8,11];
 const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let cur = 0, raf = [];
 
