@@ -7,12 +7,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Zeynep Gazetesi">
+<meta name="apple-mobile-web-app-title" content="Sürpriz">
 <meta name="robots" content="noindex,nofollow">
-<title>Zeynep Gazetesi</title>
-<meta name="claude:search" content="A swipeable, tap-through story page styled as a newspaper, a friendly recap of chat statistics such as message counts, the busiest day, late-night hours, reply speed and signature words, with cream paper, black ink and one red accent. Also called a wrapped, recap or story slideshow.">
+<title>Sürpriz</title>
+<meta name="claude:search" content="A short surprise page for a friend.">
 <style>
-/* Zeynep Gazetesi - krem kagit, siyah murekkep, tek kirmizi vurgu. Harici kaynak yok. */
+/* Sürpriz - krem kagit, siyah murekkep, tek kirmizi vurgu. Harici kaynak yok. */
 :root{
   --paper:#F4EEE0; --paper-2:#EAE2CF; --ink:#1A1A1A; --red:#B3261E; --mute:#4A4538;
   --serif: ui-serif, "New York", "Iowan Old Style", Georgia, "Times New Roman", serif;
@@ -44,7 +44,7 @@ button{font:inherit;color:inherit}
 .screen > *{position:relative;z-index:1}
 .screen.center{justify-content:center}
 /* Gazete basligi ve alt cizgisi */
-.screen::before{content:"Zeynep Gazetesi  ·  Sayfa " counter(pg);position:absolute;z-index:1;
+.screen::before{content:"Zeynep için  ·  Sayfa " counter(pg);position:absolute;z-index:1;
   left:var(--pad-x);right:var(--pad-x);top:calc(env(safe-area-inset-top, 0px) + 32px);
   border-top:4px solid var(--ink);border-bottom:1px solid var(--ink);padding:7px 0 6px;
   font:600 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);white-space:nowrap;overflow:hidden}
@@ -210,7 +210,7 @@ html,body,.tap,button{touch-action:manipulation}
   <div class="progress" aria-hidden="true"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
 
   <section class="screen s1 center active" aria-label="Kapak">
-    <h1 class="headline">Zeynep<br>Gazetesi</h1>
+    <h1 class="headline">Zeynep<br>için</h1>
     <p class="sub">18 Kasım – 29 Aralık • Alper'den</p>
     <p class="hint">Dokunarak ilerle</p>
   </section>
